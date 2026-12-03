@@ -1,0 +1,49 @@
+{
+  "version": "2.0.0",
+  "tasks": [
+    {
+      "label": "PowerCast: Inspect Raw CSVs",
+      "type": "shell",
+      "command": "${workspaceFolder}/.venv/Scripts/python.exe",
+      "args": ["-m", "backend.scripts.inspect_data"],
+      "problemMatcher": []
+    },
+    {
+      "label": "PowerCast: Prepare Processed Splits",
+      "type": "shell",
+      "command": "${workspaceFolder}/.venv/Scripts/python.exe",
+      "args": ["-m", "backend.scripts.prepare_data"],
+      "problemMatcher": []
+    },
+    {
+      "label": "PowerCast: Train All Models",
+      "type": "shell",
+      "command": "${workspaceFolder}/.venv/Scripts/python.exe",
+      "args": ["-m", "backend.scripts.train", "--model", "all"],
+      "problemMatcher": []
+    },
+    {
+      "label": "PowerCast: Evaluate Models",
+      "type": "shell",
+      "command": "${workspaceFolder}/.venv/Scripts/python.exe",
+      "args": ["-m", "backend.scripts.evaluate"],
+      "problemMatcher": []
+    },
+    {
+      "label": "PowerCast: Start Python API (8000)",
+      "type": "shell",
+      "command": "${workspaceFolder}/.venv/Scripts/python.exe",
+      "args": ["-m", "uvicorn", "backend.app.main:app", "--host", "127.0.0.1", "--port", "8000", "--reload"],
+      "isBackground": true,
+      "problemMatcher": []
+    },
+    {
+      "label": "PowerCast: Start Web Server (3000)",
+      "type": "shell",
+      "command": "npm",
+      "args": ["run", "dev"],
+      "isBackground": true,
+      "problemMatcher": []
+    }
+  ]
+}

@@ -1,0 +1,100 @@
+{
+  "project_name": "PowerCast",
+  "paths": {
+    "raw_data_dir": "data/raw",
+    "processed_data_dir": "data/processed",
+    "reports_dir": "reports",
+    "models_dir": "models"
+  },
+  "dataset": {
+    "expected_file_count": 16,
+    "file_glob": "*.csv",
+    "timestamp_column": "timestamp",
+    "target_column": "total_power_avg",
+    "feature_columns": [
+      "total_power_avg",
+      "ambient_avg",
+      "p0_power_avg",
+      "p1_power_avg",
+      "p0_mem_power_avg",
+      "p1_mem_power_avg",
+      "p0_io_power_avg",
+      "p1_io_power_avg",
+      "fan_disk_power_avg",
+      "pcie_avg",
+      "ps0_input_power_avg",
+      "ps1_input_power_avg",
+      "fan0_0_avg",
+      "fan1_0_avg",
+      "gpu0_core_temp_avg",
+      "gpu1_core_temp_avg",
+      "gpu3_core_temp_avg",
+      "gpu4_core_temp_avg"
+    ],
+    "group_column": null,
+    "expected_sampling_seconds": 900.0,
+    "target_unit": "kW",
+    "timezone": null,
+    "missing_value_strategy": "ffill_then_drop_remaining",
+    "max_gap_fill_steps": 3,
+    "schema_verified": true
+  },
+  "split": {
+    "strategy": "chronological",
+    "train_ratio": 0.7,
+    "val_ratio": 0.15,
+    "test_ratio": 0.15,
+    "sequence_length": 24,
+    "forecast_horizon": 1,
+    "stride": 1
+  },
+  "training": {
+    "random_seed": 42,
+    "batch_size": 32,
+    "epochs": 20,
+    "learning_rate": 0.001,
+    "weight_decay": 0.0001,
+    "early_stopping_patience": 5,
+    "device": "auto",
+    "models": {
+      "persistence": {
+        "enabled": true
+      },
+      "gru": {
+        "enabled": true,
+        "hidden_size": 64,
+        "num_layers": 2,
+        "dropout": 0.1
+      },
+      "transformer": {
+        "enabled": true,
+        "d_model": 64,
+        "nhead": 4,
+        "num_layers": 2,
+        "dim_feedforward": 128,
+        "dropout": 0.1
+      },
+      "hybrid_gru_transformer": {
+        "enabled": true,
+        "gru_hidden_size": 64,
+        "gru_layers": 1,
+        "d_model": 64,
+        "nhead": 4,
+        "transformer_layers": 2,
+        "dim_feedforward": 128,
+        "dropout": 0.1
+      }
+    }
+  },
+  "thresholds": {
+    "documented_units_verified": false,
+    "power_cap_limit": 800.0,
+    "power_cap_unit": null,
+    "cooling_activation_threshold": 5000.0,
+    "cooling_critical_threshold": null,
+    "thermal_column": null,
+    "thermal_unit": null,
+    "power_only_proxy_mode": true,
+    "notes": "Thresholds and units remain unset until verified from dataset documentation and inspection reports."
+  }
+}

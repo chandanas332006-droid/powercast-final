@@ -1,0 +1,29 @@
+node_modules/
+build/
+dist/
+coverage/
+.DS_Store
+*.log
+.env*
+!.env.example
+/data/
+
+# Python virtual environments & caches
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+
+# Raw CSVs, generated artifacts, and exports (keep folder structure markers)
+data/raw/*.csv
+data/raw/*.CSV
+data/processed/*
+!data/processed/.gitkeep
+reports/*
+!reports/.gitkeep
+models/*
+!models/.gitkeep
+exports/*
+!exports/.gitkeep

@@ -1,0 +1,6 @@
+{
+  "name": "PowerCast",
+  "description": "Reproducible power-forecasting research workbench with CSV inspection, chronological data pipeline, Persistence/GRU/Transformer/Hybrid GRU-Transformer models, configurable cooling & power-cap proxy analysis, and optional Gemini briefing.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
