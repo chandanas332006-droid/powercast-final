@@ -106,6 +106,11 @@ export interface EvaluationReport {
   target_unit: string | null;
   sequence_length: number;
   forecast_horizon: number;
+  test_split?: {
+    rows: number;
+    start: string;
+    end: string;
+  };
   evaluated_sequences: number;
   models: EvaluatedModelRow[];
   predictions_file: string;

@@ -9,7 +9,7 @@ interface ForecastChartProps {
 }
 
 const SERIES_COLORS: Record<string, string> = {
-  actual: "#0F172A",
+  actual: "#16A34A",
   persistence: "#64748B",
   gru: "#0284C7",
   transformer: "#D97706",
@@ -42,8 +42,6 @@ export const ForecastChart: React.FC<ForecastChartProps> = ({
         if (Number.isFinite(val)) allVals.push(val);
       }
     }
-    if (typeof powerCapLimit === "number") allVals.push(powerCapLimit);
-    if (typeof coolingThreshold === "number") allVals.push(coolingThreshold);
 
     const rawMin = allVals.length ? Math.min(...allVals) : 0;
     const rawMax = allVals.length ? Math.max(...allVals) : 1;
@@ -69,7 +67,41 @@ export const ForecastChart: React.FC<ForecastChartProps> = ({
     });
 
     return { minY: y0, maxY: y1, paths: computedPaths };
-  }, [rows, seriesKeys, powerCapLimit, coolingThreshold, innerW, innerH]);
+  }, [rows, seriesKeys, innerW, innerH]);
+
+  const breachEvents = useMemo(() => {
+    const events: Array<{
+      timestamp: string;
+      series: string;
+      value: number;
+      reasons: string[];
+    }> = [];
+
+    rows.forEach((row) => {
+      seriesKeys.forEach((key) => {
+        const value = Number(row[key]);
+        if (!Number.isFinite(value)) return;
+
+        const reasons: string[] = [];
+        if (typeof powerCapLimit === "number" && value > powerCapLimit) {
+          reasons.push(`Power cap > ${powerCapLimit}`);
+        }
+        if (typeof coolingThreshold === "number" && value >= coolingThreshold) {
+          reasons.push(`Cooling threshold ≥ ${coolingThreshold}`);
+        }
+        if (reasons.length) {
+          events.push({
+            timestamp: String(row.timestamp ?? "unknown time"),
+            series: key,
+            value,
+            reasons,
+          });
+        }
+      });
+    });
+
+    return events;
+  }, [rows, seriesKeys, powerCapLimit, coolingThreshold]);
 
   if (!rows.length) {
     return null;
@@ -141,50 +173,6 @@ export const ForecastChart: React.FC<ForecastChartProps> = ({
             );
           })}
 
-          {typeof powerCapLimit === "number" && (
-            <g>
-              <line
-                x1={padLeft}
-                y1={toY(powerCapLimit)}
-                x2={width - padRight}
-                y2={toY(powerCapLimit)}
-                stroke="#DC2626"
-                strokeWidth="1.25"
-                strokeDasharray="6 4"
-              />
-              <text
-                x={width - padRight}
-                y={toY(powerCapLimit) - 5}
-                textAnchor="end"
-                className="fill-red-600 text-[10px] font-mono"
-              >
-                Power Cap ({powerCapLimit})
-              </text>
-            </g>
-          )}
-
-          {typeof coolingThreshold === "number" && (
-            <g>
-              <line
-                x1={padLeft}
-                y1={toY(coolingThreshold)}
-                x2={width - padRight}
-                y2={toY(coolingThreshold)}
-                stroke="#D97706"
-                strokeWidth="1.25"
-                strokeDasharray="3 3"
-              />
-              <text
-                x={padLeft + 4}
-                y={toY(coolingThreshold) - 5}
-                textAnchor="start"
-                className="fill-amber-700 text-[10px] font-mono"
-              >
-                Cooling Proxy ({coolingThreshold})
-              </text>
-            </g>
-          )}
-
           {paths.map(({ key, d }) => (
             <path
               key={key}
@@ -224,6 +212,49 @@ export const ForecastChart: React.FC<ForecastChartProps> = ({
             {String(rows[rows.length - 1]?.timestamp || "")}
           </text>
         </svg>
+
+        {typeof powerCapLimit === "number" || typeof coolingThreshold === "number" ? (
+          <section className="mt-3 border border-slate-200 rounded-md bg-slate-50 p-3">
+            <div className="flex flex-wrap items-baseline justify-between gap-2 mb-2">
+              <h3 className="text-xs font-semibold text-slate-800">
+                Breaches in displayed graph preview
+              </h3>
+              <span className="text-[11px] text-slate-500">
+                {breachEvents.length} series readings · counts below cover the full test set
+              </span>
+            </div>
+            {breachEvents.length ? (
+              <div className="max-h-48 overflow-auto">
+                <table className="w-full text-left text-xs">
+                  <thead className="sticky top-0 bg-slate-100 text-slate-600">
+                    <tr>
+                      <th className="px-2 py-1.5">Timestamp</th>
+                      <th className="px-2 py-1.5">Series</th>
+                      <th className="px-2 py-1.5 text-right">Value</th>
+                      <th className="px-2 py-1.5">Threshold crossed</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-200 text-slate-700">
+                    {breachEvents.map((event, index) => (
+                      <tr key={`${event.timestamp}-${event.series}-${index}`}>
+                        <td className="px-2 py-1.5 font-mono whitespace-nowrap">{event.timestamp}</td>
+                        <td className="px-2 py-1.5">{event.series}</td>
+                        <td className="px-2 py-1.5 font-mono text-right tabular-nums">
+                          {event.value.toFixed(4)}
+                        </td>
+                        <td className="px-2 py-1.5">{event.reasons.join("; ")}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            ) : (
+              <p className="text-xs text-slate-600">
+                No threshold breaches appear in the displayed graph preview.
+              </p>
+            )}
+          </section>
+        ) : null}
 
         {activeRow && (
           <div className="mt-2 border-t border-slate-100 pt-2 px-2 flex flex-wrap items-center gap-x-6 gap-y-1 text-xs font-mono tabular-nums text-slate-700">

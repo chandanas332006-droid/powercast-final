@@ -1,10 +1,8 @@
 import React, { useCallback, useEffect, useState } from "react";
 import {
-  Activity,
   AlertTriangle,
   CheckCircle2,
   Cpu,
-  Download,
   FileSearch,
   FolderOpen,
   Play,
@@ -19,15 +17,13 @@ import type { CoolingSimResult, PowerCastOverview } from "./types";
 type ActiveTab = "overview" | "inspection" | "models" | "cooling" | "briefing";
 
 const NAV_ITEMS: Array<{ id: ActiveTab; label: string }> = [
-  { id: "overview", label: "Overview" },
-  { id: "inspection", label: "Inspection" },
   { id: "models", label: "Models" },
   { id: "cooling", label: "Cooling Proxy" },
   { id: "briefing", label: "Briefing" },
 ];
 
 export default function App() {
-  const [activeTab, setActiveTab] = useState<ActiveTab>("overview");
+  const [activeTab, setActiveTab] = useState<ActiveTab>("models");
   const [overview, setOverview] = useState<PowerCastOverview | null>(null);
   const [loading, setLoading] = useState(true);
   const [busyAction, setBusyAction] = useState<string | null>(null);
@@ -42,14 +38,6 @@ export default function App() {
   const [targetUnit, setTargetUnit] = useState("");
   const [schemaVerified, setSchemaVerified] = useState(false);
 
-  // Model training selection
-  const [selectedModels, setSelectedModels] = useState<string[]>([
-    "persistence",
-    "gru",
-    "transformer",
-    "hybrid_gru_transformer",
-  ]);
-
   // Cooling & power-cap proxy controls
   const [capInput, setCapInput] = useState("");
   const [coolingInput, setCoolingInput] = useState("");
@@ -58,7 +46,7 @@ export default function App() {
 
   // GenAI briefing state
   const [genaiPrompt, setGenaiPrompt] = useState(
-    "Summarize the current verified dataset inspection status, split readiness, and evaluation metrics."
+    "Compare each model's MAE, RMSE, MAPE, and R² on the held-out chronological test set. Explain what the results support, identify the strongest measured model, and state any limitations or missing evidence. Do not call regression error a classification accuracy."
   );
   const [genaiResponse, setGenaiResponse] = useState<string | null>(null);
 
@@ -180,51 +168,6 @@ export default function App() {
     }
   }
 
-  async function handleTrainModels() {
-    setBusyAction("train");
-    setFeedback(null);
-    try {
-      const res = await fetch("/api/models/train", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ models: selectedModels.length ? selectedModels : ["all"] }),
-      });
-      const data = await res.json();
-      if (!res.ok) {
-        setFeedback({ kind: "error", text: data.detail || "Training could not start." });
-        return;
-      }
-      await loadOverview();
-      setFeedback({
-        kind: "success",
-        text: `Training completed for: ${Object.keys(data.trained_models || {}).join(", ")}.`,
-      });
-    } catch {
-      setFeedback({ kind: "error", text: "Training request failed." });
-    } finally {
-      setBusyAction(null);
-    }
-  }
-
-  async function handleEvaluate() {
-    setBusyAction("evaluate");
-    setFeedback(null);
-    try {
-      const res = await fetch("/api/evaluation/run", { method: "POST" });
-      const data = await res.json();
-      if (!res.ok) {
-        setFeedback({ kind: "error", text: data.detail || "Evaluation failed." });
-        return;
-      }
-      await loadOverview();
-      setFeedback({ kind: "success", text: "Chronological test evaluation completed and saved to reports/." });
-    } catch {
-      setFeedback({ kind: "error", text: "Evaluation request failed." });
-    } finally {
-      setBusyAction(null);
-    }
-  }
-
   async function handleSimulateCooling(saveToConfig: boolean) {
     setBusyAction("simulate");
     setFeedback(null);
@@ -287,12 +230,6 @@ export default function App() {
     }
   }
 
-  const toggleModelSelection = (name: string) => {
-    setSelectedModels((prev) =>
-      prev.includes(name) ? prev.filter((item) => item !== name) : [...prev, name]
-    );
-  };
-
   const inspection = overview?.dataset.inspectionReport ?? null;
   const manifest = overview?.dataset.splitManifest ?? null;
   const evalReport = overview?.evaluation.report ?? null;
@@ -300,6 +237,8 @@ export default function App() {
   const predSeriesKeys = predPreview.length
     ? Object.keys(predPreview[0]).filter((k) => k !== "timestamp")
     : [];
+  const predictionModelKeys = predSeriesKeys.filter((key) => key !== "actual");
+  const predictionCheckRows = predPreview.slice(-5).reverse();
 
   return (
     <div className="min-h-screen bg-slate-50 text-slate-900 flex flex-col">
@@ -308,7 +247,7 @@ export default function App() {
         <div className="max-w-7xl mx-auto px-6 h-16 flex items-center justify-between gap-8">
           <button
             type="button"
-            onClick={() => setActiveTab("overview")}
+            onClick={() => setActiveTab("models")}
             className="text-xl font-bold tracking-tight text-slate-900 font-display whitespace-nowrap shrink-0 cursor-pointer"
           >
             PowerCast
@@ -334,15 +273,6 @@ export default function App() {
             })}
           </nav>
 
-          <div className="shrink-0">
-            <a
-              href="/api/project/download-zip"
-              className="inline-flex items-center gap-2 px-4 py-2 rounded-md bg-slate-900 text-white text-xs font-medium hover:bg-slate-800 transition-colors whitespace-nowrap shrink-0"
-            >
-              <Download className="w-3.5 h-3.5" />
-              <span>Download VS Code ZIP</span>
-            </a>
-          </div>
         </div>
       </header>
 
@@ -381,15 +311,6 @@ export default function App() {
             >
               <RefreshCw className={`w-3.5 h-3.5 ${loading ? "animate-spin" : ""}`} />
               <span>Refresh Workspace</span>
-            </button>
-            <button
-              type="button"
-              onClick={handleInspect}
-              disabled={busyAction !== null}
-              className="inline-flex items-center gap-2 px-4 py-2 rounded-md bg-sky-600 text-white text-xs font-medium hover:bg-sky-700 disabled:opacity-60 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
-            >
-              <FileSearch className="w-3.5 h-3.5" />
-              <span>{busyAction === "inspect" ? "Inspecting..." : "Inspect Raw CSVs"}</span>
             </button>
           </div>
         </section>
@@ -802,32 +723,22 @@ npm run dev`}
                 <div>
                   <h2 className="text-lg font-semibold text-slate-900 flex items-center gap-2">
                     <Cpu className="w-4 h-4 text-slate-500" />
-                    <span>Model Candidates &amp; Explicit Training Control</span>
+                    <span>Model Candidates &amp; Recorded Results</span>
                   </h2>
                   <p className="text-xs text-slate-600 mt-0.5">
-                    Training never auto-starts and requires verified splits in{" "}
-                    <code className="font-mono">data/processed/</code>. All models use seed{" "}
+                    Compare saved model artifacts and recorded evaluation results. Configured seed:{" "}
                     <span className="font-mono">{overview?.config.training.random_seed ?? 42}</span>.
                   </p>
                 </div>
                 <div className="flex items-center gap-3">
                   <button
                     type="button"
-                    onClick={handleTrainModels}
+                    onClick={handlePrepareSplits}
                     disabled={busyAction !== null}
-                    className="inline-flex items-center gap-2 px-4 py-2 rounded-md bg-sky-600 text-white text-xs font-medium hover:bg-sky-700 disabled:opacity-60 transition-colors cursor-pointer"
+                    className="inline-flex items-center gap-2 px-4 py-2 rounded-md border border-slate-300 bg-white text-xs font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-60 transition-colors cursor-pointer"
                   >
                     <Play className="w-3.5 h-3.5" />
-                    <span>{busyAction === "train" ? "Training..." : "Train Selected"}</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={handleEvaluate}
-                    disabled={busyAction !== null}
-                    className="inline-flex items-center gap-2 px-4 py-2 rounded-md bg-slate-900 text-white text-xs font-medium hover:bg-slate-800 disabled:opacity-60 transition-colors cursor-pointer"
-                  >
-                    <Activity className="w-3.5 h-3.5" />
-                    <span>Run Evaluation</span>
+                    <span>{busyAction === "prepare" ? "Preparing..." : "Prepare Splits"}</span>
                   </button>
                 </div>
               </div>
@@ -855,31 +766,20 @@ npm run dev`}
                     desc: "Recurrent GRU state trajectory fed into causal Transformer + gated fusion.",
                   },
                 ].map((m) => {
-                  const checked = selectedModels.includes(m.id);
                   const trainedInfo = overview?.models.trainingSummary?.trained_models?.[m.id];
                   return (
-                    <label
+                    <div
                       key={m.id}
-                      className={`border rounded-md p-4 space-y-2 cursor-pointer transition-colors ${
-                        checked ? "border-sky-600 bg-sky-50/40" : "border-slate-200 bg-white"
-                      }`}
+                      className="border border-slate-200 bg-white rounded-md p-4 space-y-2"
                     >
-                      <div className="flex items-center justify-between gap-2">
-                        <span className="text-sm font-semibold text-slate-900">{m.title}</span>
-                        <input
-                          type="checkbox"
-                          checked={checked}
-                          onChange={() => toggleModelSelection(m.id)}
-                          className="h-4 w-4 rounded border-slate-300 text-sky-600"
-                        />
-                      </div>
+                      <span className="text-sm font-semibold text-slate-900">{m.title}</span>
                       <p className="text-xs text-slate-600 leading-relaxed">{m.desc}</p>
                       <div className="text-[11px] font-mono text-slate-500 pt-1">
                         {trainedInfo
                           ? `Trained · ${trainedInfo.parameter_count ?? 0} params`
                           : "Artifact not yet trained"}
                       </div>
-                    </label>
+                    </div>
                   );
                 })}
               </div>
@@ -905,6 +805,76 @@ npm run dev`}
                 </div>
               ) : (
                 <div className="space-y-6">
+                  <div className="border border-emerald-200 bg-emerald-50 rounded-md p-4 flex flex-wrap items-start justify-between gap-3 text-xs">
+                    <div className="flex items-start gap-2 text-emerald-900">
+                      <CheckCircle2 className="w-4 h-4 mt-0.5 shrink-0" />
+                      <div>
+                        <div className="font-semibold">Evaluation completed on held-out chronological test data</div>
+                        <div className="mt-1 text-emerald-800">
+                          {evalReport.evaluated_sequences.toLocaleString()} forecast windows · Target{" "}
+                          <span className="font-mono">{evalReport.target_column}</span>
+                          {evalReport.target_unit ? ` (${evalReport.target_unit})` : ""} · Seed{" "}
+                          {evalReport.random_seed}
+                          {evalReport.test_split && (
+                            <>
+                              {" "}· Test period{" "}
+                              <span className="font-mono">
+                                {evalReport.test_split.start} – {evalReport.test_split.end}
+                              </span>
+                            </>
+                          )}
+                        </div>
+                      </div>
+                    </div>
+                    <div className="text-emerald-800">
+                      {evalReport.generated_at_utc
+                        ? `Evaluated ${new Date(evalReport.generated_at_utc).toLocaleString()}`
+                        : "Evaluation timestamp unavailable"}
+                    </div>
+                  </div>
+
+                  <div className="border border-slate-200 rounded-md p-4 space-y-4">
+                    <div>
+                      <h3 className="text-sm font-semibold text-slate-900">Model-wise accuracy evaluation</h3>
+                      <p className="text-xs text-slate-600 mt-1">
+                        Regression has no single classification-style accuracy. This view uses a clearly labeled
+                        MAPE-derived score: 100% − MAPE (closer to 100% is better).
+                      </p>
+                    </div>
+                    <div className="space-y-3">
+                      {evalReport.models.map((row) => {
+                        const score = row.mape_pct == null ? null : 100 - row.mape_pct;
+                        const barWidth = score == null ? 0 : Math.max(0, Math.min(100, score));
+                        return (
+                          <div key={row.model_name} className="grid grid-cols-[minmax(7rem,12rem)_1fr_5rem] items-center gap-3">
+                            <span className="text-xs font-medium text-slate-700 capitalize">
+                              {row.model_name.replaceAll("_", " ")}
+                            </span>
+                            <div
+                              className="h-3 rounded-full bg-slate-100 overflow-hidden"
+                              role="progressbar"
+                              aria-label={`${row.model_name} MAPE-derived score`}
+                              aria-valuemin={0}
+                              aria-valuemax={100}
+                              aria-valuenow={barWidth}
+                            >
+                              <div
+                                className="h-full rounded-full bg-sky-600"
+                                style={{ width: `${barWidth}%` }}
+                              />
+                            </div>
+                            <span className="text-right text-xs font-mono tabular-nums text-slate-800">
+                              {score == null ? "n/a" : `${score.toFixed(2)}%`}
+                            </span>
+                          </div>
+                        );
+                      })}
+                    </div>
+                    <p className="text-[11px] text-slate-500">
+                      The bar is bounded to 0–100 for display; raw MAE, RMSE, MAPE and R² remain in the table below.
+                    </p>
+                  </div>
+
                   <div className="overflow-x-auto border border-slate-200 rounded-md">
                     <table className="w-full text-left text-xs">
                       <thead className="bg-slate-50 border-b border-slate-200 text-slate-600 font-mono">
@@ -937,6 +907,68 @@ npm run dev`}
                       </tbody>
                     </table>
                   </div>
+
+                  {predictionCheckRows.length > 0 && predictionModelKeys.length > 0 && (
+                    <div className="space-y-3">
+                      <div>
+                        <h3 className="text-sm font-semibold text-slate-900">Prediction check against actual values</h3>
+                        <p className="text-xs text-slate-600 mt-1">
+                          Sample from the end of the available held-out prediction preview. Absolute error is |predicted − actual|.
+                        </p>
+                      </div>
+                      <div className="overflow-x-auto border border-slate-200 rounded-md">
+                        <table className="w-full text-left text-xs">
+                          <thead className="bg-slate-50 border-b border-slate-200 text-slate-600 font-mono">
+                            <tr>
+                              <th rowSpan={2} className="py-2 px-3">Timestamp</th>
+                              <th rowSpan={2} className="py-2 px-3 text-right">Actual</th>
+                              {predictionModelKeys.map((key) => (
+                                <th key={key} colSpan={2} className="py-2 px-3 text-center border-l border-slate-200">
+                                  {key.replaceAll("_", " ")}
+                                </th>
+                              ))}
+                            </tr>
+                            <tr>
+                              {predictionModelKeys.map((key) => (
+                                <React.Fragment key={key}>
+                                  <th className="py-2 px-3 text-right border-l border-slate-200">Predicted</th>
+                                  <th className="py-2 px-3 text-right">Abs. error</th>
+                                </React.Fragment>
+                              ))}
+                            </tr>
+                          </thead>
+                          <tbody className="divide-y divide-slate-100 font-mono tabular-nums">
+                            {predictionCheckRows.map((row, index) => {
+                              const actual = Number(row.actual);
+                              return (
+                                <tr key={`${String(row.timestamp)}-${index}`} className="hover:bg-slate-50">
+                                  <td className="py-2 px-3 whitespace-nowrap">{String(row.timestamp ?? "n/a")}</td>
+                                  <td className="py-2 px-3 text-right font-semibold">
+                                    {Number.isFinite(actual) ? actual.toFixed(4) : "n/a"}
+                                  </td>
+                                  {predictionModelKeys.map((key) => {
+                                    const predicted = Number(row[key]);
+                                    return (
+                                      <React.Fragment key={key}>
+                                        <td className="py-2 px-3 text-right border-l border-slate-100">
+                                          {Number.isFinite(predicted) ? predicted.toFixed(4) : "n/a"}
+                                        </td>
+                                        <td className="py-2 px-3 text-right">
+                                          {Number.isFinite(actual) && Number.isFinite(predicted)
+                                            ? Math.abs(predicted - actual).toFixed(4)
+                                            : "n/a"}
+                                        </td>
+                                      </React.Fragment>
+                                    );
+                                  })}
+                                </tr>
+                              );
+                            })}
+                          </tbody>
+                        </table>
+                      </div>
+                    </div>
+                  )}
 
                   {predPreview.length > 0 && (
                     <ForecastChart
@@ -1105,6 +1137,20 @@ npm run dev`}
                 Uses <code className="font-mono">GEMINI_API_KEY</code> exclusively on the server.
                 Summarizes only verified workspace JSON artifacts without fabricating missing data.
               </p>
+            </div>
+
+            <div className="border border-slate-200 bg-slate-50 rounded-md p-4 text-xs text-slate-700 space-y-1">
+              <div className="font-semibold text-slate-900">Grounding status</div>
+              {evalReport ? (
+                <p>
+                  Gemini will receive the recorded {evalReport.models.length}-model evaluation summary
+                  ({evalReport.evaluated_sequences.toLocaleString()} held-out windows, target{" "}
+                  <span className="font-mono">{evalReport.target_column}</span>) along with available dataset
+                  inspection and split metadata. It is an explanation of the report, not a separate model test.
+                </p>
+              ) : (
+                <p>No evaluation report is available yet, so Gemini cannot assess model performance. Run the test evaluation first.</p>
+              )}
             </div>
 
             {!overview?.genai.configured ? (
