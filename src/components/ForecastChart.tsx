@@ -10,11 +10,15 @@ interface ForecastChartProps {
 
 const SERIES_COLORS: Record<string, string> = {
   actual: "#16A34A",
+  predicted: "#2563EB",
   persistence: "#64748B",
   gru: "#0284C7",
   transformer: "#D97706",
   hybrid_gru_transformer: "#0D9488",
 };
+
+const POWER_CAP_COLOR = "#DC2626";
+const COOLING_THRESHOLD_COLOR = "#9333EA";
 
 export const ForecastChart: React.FC<ForecastChartProps> = ({
   rows,
@@ -42,6 +46,12 @@ export const ForecastChart: React.FC<ForecastChartProps> = ({
         if (Number.isFinite(val)) allVals.push(val);
       }
     }
+    if (typeof powerCapLimit === "number" && Number.isFinite(powerCapLimit)) {
+      allVals.push(powerCapLimit);
+    }
+    if (typeof coolingThreshold === "number" && Number.isFinite(coolingThreshold)) {
+      allVals.push(coolingThreshold);
+    }
 
     const rawMin = allVals.length ? Math.min(...allVals) : 0;
     const rawMax = allVals.length ? Math.max(...allVals) : 1;
@@ -55,11 +65,17 @@ export const ForecastChart: React.FC<ForecastChartProps> = ({
       padTop + innerH - ((val - y0) / (y1 - y0)) * innerH;
 
     const computedPaths = seriesKeys.map((key) => {
+      let started = false;
       const d = rows
         .map((r, i) => {
           const val = Number(r[key]);
-          if (!Number.isFinite(val)) return "";
-          return `${i === 0 ? "M" : "L"} ${toX(i).toFixed(2)} ${toY(val).toFixed(2)}`;
+          if (!Number.isFinite(val)) {
+            started = false;
+            return "";
+          }
+          const command = started ? "L" : "M";
+          started = true;
+          return `${command} ${toX(i).toFixed(2)} ${toY(val).toFixed(2)}`;
         })
         .filter(Boolean)
         .join(" ");
@@ -67,7 +83,7 @@ export const ForecastChart: React.FC<ForecastChartProps> = ({
     });
 
     return { minY: y0, maxY: y1, paths: computedPaths };
-  }, [rows, seriesKeys, innerW, innerH]);
+  }, [rows, seriesKeys, innerW, innerH, powerCapLimit, coolingThreshold]);
 
   const breachEvents = useMemo(() => {
     const events: Array<{
@@ -131,6 +147,18 @@ export const ForecastChart: React.FC<ForecastChartProps> = ({
               <span>{key}</span>
             </span>
           ))}
+          {typeof powerCapLimit === "number" && Number.isFinite(powerCapLimit) && (
+            <span className="inline-flex items-center gap-2">
+              <span className="inline-block w-4 border-t-2 border-dashed" style={{ borderColor: POWER_CAP_COLOR }} />
+              <span>Power cap ({powerCapLimit})</span>
+            </span>
+          )}
+          {typeof coolingThreshold === "number" && Number.isFinite(coolingThreshold) && (
+            <span className="inline-flex items-center gap-2">
+              <span className="inline-block w-4 border-t-2 border-dashed" style={{ borderColor: COOLING_THRESHOLD_COLOR }} />
+              <span>Cooling threshold ({coolingThreshold})</span>
+            </span>
+          )}
         </div>
         <span className="text-xs font-mono text-slate-500">
           {unitLabel ? `Unit: ${unitLabel}` : "Unit: unverified"} · {rows.length} chronological steps
@@ -183,6 +211,51 @@ export const ForecastChart: React.FC<ForecastChartProps> = ({
               strokeDasharray={key === "persistence" ? "4 3" : undefined}
             />
           ))}
+
+          {typeof powerCapLimit === "number" && Number.isFinite(powerCapLimit) && (
+            <g>
+              <line
+                x1={padLeft}
+                y1={toY(powerCapLimit)}
+                x2={width - padRight}
+                y2={toY(powerCapLimit)}
+                stroke={POWER_CAP_COLOR}
+                strokeWidth="1.5"
+                strokeDasharray="7 4"
+              />
+              <text
+                x={width - padRight - 4}
+                y={toY(powerCapLimit) - 4}
+                textAnchor="end"
+                fill={POWER_CAP_COLOR}
+                className="text-[10px] font-mono"
+              >
+                Power cap
+              </text>
+            </g>
+          )}
+          {typeof coolingThreshold === "number" && Number.isFinite(coolingThreshold) && (
+            <g>
+              <line
+                x1={padLeft}
+                y1={toY(coolingThreshold)}
+                x2={width - padRight}
+                y2={toY(coolingThreshold)}
+                stroke={COOLING_THRESHOLD_COLOR}
+                strokeWidth="1.5"
+                strokeDasharray="3 4"
+              />
+              <text
+                x={width - padRight - 4}
+                y={toY(coolingThreshold) - 4}
+                textAnchor="end"
+                fill={COOLING_THRESHOLD_COLOR}
+                className="text-[10px] font-mono"
+              >
+                Cooling threshold
+              </text>
+            </g>
+          )}
 
           {hoverIdx !== null && (
             <line

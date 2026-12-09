@@ -2,7 +2,6 @@ import React, { useCallback, useEffect, useState } from "react";
 import {
   AlertTriangle,
   CheckCircle2,
-  Cpu,
   FileSearch,
   FolderOpen,
   Play,
@@ -43,6 +42,8 @@ export default function App() {
   const [coolingInput, setCoolingInput] = useState("");
   const [unitsVerifiedInput, setUnitsVerifiedInput] = useState(false);
   const [simResult, setSimResult] = useState<CoolingSimResult | null>(null);
+  const [selectedCoolingModel, setSelectedCoolingModel] = useState("");
+  const [selectedPredictionModel, setSelectedPredictionModel] = useState("");
 
   // GenAI briefing state
   const [genaiPrompt, setGenaiPrompt] = useState(
@@ -194,10 +195,12 @@ export default function App() {
         body: JSON.stringify({
           power_cap_override: parsedCap,
           cooling_threshold_override: parsedCool,
+          model_name: selectedCoolingModel || null,
         }),
       });
       const sim: CoolingSimResult = await res.json();
       setSimResult(sim);
+      if (sim.model_evaluated) setSelectedCoolingModel(sim.model_evaluated);
       if (saveToConfig) await loadOverview();
     } catch {
       setFeedback({ kind: "error", text: "Cooling & power-cap proxy simulation failed." });
@@ -206,8 +209,22 @@ export default function App() {
     }
   }
 
+  useEffect(() => {
+    if (!capInput.trim() && !coolingInput.trim()) return;
+
+    const timeoutId = window.setTimeout(() => {
+      void handleSimulateCooling(false);
+    }, 500);
+
+    return () => window.clearTimeout(timeoutId);
+  }, [capInput, coolingInput, unitsVerifiedInput, selectedCoolingModel]);
+
   async function handleAskBriefing(e: React.FormEvent) {
     e.preventDefault();
+    if (!genaiPrompt.trim()) {
+      setFeedback({ kind: "error", text: "Enter a question or instruction for the briefing." });
+      return;
+    }
     setBusyAction("briefing");
     setGenaiResponse(null);
     setFeedback(null);
@@ -239,6 +256,30 @@ export default function App() {
     : [];
   const predictionModelKeys = predSeriesKeys.filter((key) => key !== "actual");
   const predictionCheckRows = predPreview.slice(-5).reverse();
+  const chartSeriesKeys =
+    predSeriesKeys.includes(selectedPredictionModel)
+      ? ["actual", selectedPredictionModel]
+      : predictionModelKeys.length > 0
+        ? ["actual", predictionModelKeys[0]]
+        : predSeriesKeys;
+
+  useEffect(() => {
+    if (
+      predictionModelKeys.length > 0 &&
+      (!selectedPredictionModel || !predictionModelKeys.includes(selectedPredictionModel))
+    ) {
+      setSelectedPredictionModel(predictionModelKeys[0]);
+    }
+  }, [predictionModelKeys.join(","), selectedPredictionModel]);
+
+  useEffect(() => {
+    if (
+      !selectedCoolingModel &&
+      predictionModelKeys.length > 0
+    ) {
+      setSelectedCoolingModel(predictionModelKeys[predictionModelKeys.length - 1]);
+    }
+  }, [predictionModelKeys.join(","), selectedCoolingModel]);
 
   return (
     <div className="min-h-screen bg-slate-50 text-slate-900 flex flex-col">
@@ -718,73 +759,6 @@ npm run dev`}
         {/* TAB 3: MODELS & EVALUATION */}
         {activeTab === "models" && (
           <div className="space-y-8">
-            <section className="bg-white border border-slate-200 rounded-md p-6 space-y-5">
-              <div className="flex flex-wrap items-center justify-between gap-4">
-                <div>
-                  <h2 className="text-lg font-semibold text-slate-900 flex items-center gap-2">
-                    <Cpu className="w-4 h-4 text-slate-500" />
-                    <span>Model Candidates &amp; Recorded Results</span>
-                  </h2>
-                  <p className="text-xs text-slate-600 mt-0.5">
-                    Compare saved model artifacts and recorded evaluation results. Configured seed:{" "}
-                    <span className="font-mono">{overview?.config.training.random_seed ?? 42}</span>.
-                  </p>
-                </div>
-                <div className="flex items-center gap-3">
-                  <button
-                    type="button"
-                    onClick={handlePrepareSplits}
-                    disabled={busyAction !== null}
-                    className="inline-flex items-center gap-2 px-4 py-2 rounded-md border border-slate-300 bg-white text-xs font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-60 transition-colors cursor-pointer"
-                  >
-                    <Play className="w-3.5 h-3.5" />
-                    <span>{busyAction === "prepare" ? "Preparing..." : "Prepare Splits"}</span>
-                  </button>
-                </div>
-              </div>
-
-              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
-                {[
-                  {
-                    id: "persistence",
-                    title: "Persistence Baseline",
-                    desc: "Last observed target carried forward across forecast horizon.",
-                  },
-                  {
-                    id: "gru",
-                    title: "GRU Forecaster",
-                    desc: "Multi-layer PyTorch GRU with LayerNorm and GELU projection head.",
-                  },
-                  {
-                    id: "transformer",
-                    title: "Transformer Encoder",
-                    desc: "Sinusoidal positional encoding + causal self-attention encoder.",
-                  },
-                  {
-                    id: "hybrid_gru_transformer",
-                    title: "Hybrid GRU–Transformer",
-                    desc: "Recurrent GRU state trajectory fed into causal Transformer + gated fusion.",
-                  },
-                ].map((m) => {
-                  const trainedInfo = overview?.models.trainingSummary?.trained_models?.[m.id];
-                  return (
-                    <div
-                      key={m.id}
-                      className="border border-slate-200 bg-white rounded-md p-4 space-y-2"
-                    >
-                      <span className="text-sm font-semibold text-slate-900">{m.title}</span>
-                      <p className="text-xs text-slate-600 leading-relaxed">{m.desc}</p>
-                      <div className="text-[11px] font-mono text-slate-500 pt-1">
-                        {trainedInfo
-                          ? `Trained · ${trainedInfo.parameter_count ?? 0} params`
-                          : "Artifact not yet trained"}
-                      </div>
-                    </div>
-                  );
-                })}
-              </div>
-            </section>
-
             {/* Evaluation Results & Chart */}
             <section className="bg-white border border-slate-200 rounded-md p-6 space-y-5">
               <h2 className="text-lg font-semibold text-slate-900">
@@ -805,34 +779,6 @@ npm run dev`}
                 </div>
               ) : (
                 <div className="space-y-6">
-                  <div className="border border-emerald-200 bg-emerald-50 rounded-md p-4 flex flex-wrap items-start justify-between gap-3 text-xs">
-                    <div className="flex items-start gap-2 text-emerald-900">
-                      <CheckCircle2 className="w-4 h-4 mt-0.5 shrink-0" />
-                      <div>
-                        <div className="font-semibold">Evaluation completed on held-out chronological test data</div>
-                        <div className="mt-1 text-emerald-800">
-                          {evalReport.evaluated_sequences.toLocaleString()} forecast windows · Target{" "}
-                          <span className="font-mono">{evalReport.target_column}</span>
-                          {evalReport.target_unit ? ` (${evalReport.target_unit})` : ""} · Seed{" "}
-                          {evalReport.random_seed}
-                          {evalReport.test_split && (
-                            <>
-                              {" "}· Test period{" "}
-                              <span className="font-mono">
-                                {evalReport.test_split.start} – {evalReport.test_split.end}
-                              </span>
-                            </>
-                          )}
-                        </div>
-                      </div>
-                    </div>
-                    <div className="text-emerald-800">
-                      {evalReport.generated_at_utc
-                        ? `Evaluated ${new Date(evalReport.generated_at_utc).toLocaleString()}`
-                        : "Evaluation timestamp unavailable"}
-                    </div>
-                  </div>
-
                   <div className="border border-slate-200 rounded-md p-4 space-y-4">
                     <div>
                       <h3 className="text-sm font-semibold text-slate-900">Model-wise accuracy evaluation</h3>
@@ -971,13 +917,35 @@ npm run dev`}
                   )}
 
                   {predPreview.length > 0 && (
-                    <ForecastChart
-                      rows={predPreview}
-                      seriesKeys={predSeriesKeys}
-                      unitLabel={evalReport.target_unit}
-                      powerCapLimit={overview?.config.thresholds.power_cap_limit}
-                      coolingThreshold={overview?.config.thresholds.cooling_activation_threshold}
-                    />
+                    <div className="space-y-3">
+                      <div className="flex flex-wrap items-center justify-between gap-3">
+                        <h3 className="text-sm font-semibold text-slate-900">Prediction trajectory</h3>
+                        {predictionModelKeys.length > 0 && (
+                          <label className="flex items-center gap-2 text-xs text-slate-700">
+                            <span>Chart series</span>
+                            <select
+                              value={selectedPredictionModel}
+                              onChange={(e) => setSelectedPredictionModel(e.target.value)}
+                              className="rounded-md border border-slate-300 bg-white px-3 py-2 text-xs font-mono focus:outline-none focus:ring-2 focus:ring-sky-500"
+                            >
+                              {predictionModelKeys.map((key) => (
+                                <option key={key} value={key}>
+                                  {key.replaceAll("_", " ")}
+                                </option>
+                              ))}
+                            </select>
+                          </label>
+                        )}
+                      </div>
+                      <ForecastChart
+                        key={`evaluation-${selectedPredictionModel}`}
+                        rows={predPreview}
+                        seriesKeys={chartSeriesKeys}
+                        unitLabel={evalReport.target_unit}
+                        powerCapLimit={overview?.config.thresholds.power_cap_limit}
+                        coolingThreshold={overview?.config.thresholds.cooling_activation_threshold}
+                      />
+                    </div>
                   )}
                 </div>
               )}
@@ -1004,7 +972,7 @@ npm run dev`}
                 </div>
               </div>
 
-              <div className="grid grid-cols-1 md:grid-cols-4 gap-4 items-end">
+              <div className="grid grid-cols-1 md:grid-cols-5 gap-4 items-end">
                 <label className="space-y-1">
                   <span className="text-xs font-medium text-slate-700">
                     Power-Cap Limit ({overview?.config.dataset.target_unit || "unverified unit"})
@@ -1018,6 +986,23 @@ npm run dev`}
                     className="w-full rounded-md border border-slate-300 px-3 py-2 text-xs font-mono focus:outline-none focus:ring-2 focus:ring-sky-500"
                   />
                 </label>
+
+                {predictionModelKeys.length > 0 && (
+                  <label className="space-y-1">
+                    <span className="text-xs font-medium text-slate-700">Prediction Model</span>
+                    <select
+                      value={selectedCoolingModel}
+                      onChange={(e) => setSelectedCoolingModel(e.target.value)}
+                      className="w-full rounded-md border border-slate-300 px-3 py-2 text-xs font-mono focus:outline-none focus:ring-2 focus:ring-sky-500"
+                    >
+                      {predictionModelKeys.map((model) => (
+                        <option key={model} value={model}>
+                          {model.replaceAll("_", " ")}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                )}
 
                 <label className="space-y-1">
                   <span className="text-xs font-medium text-slate-700">
@@ -1112,6 +1097,7 @@ npm run dev`}
                   </div>
                   {simResult.preview_series && simResult.preview_series.length > 0 && (
                     <ForecastChart
+                      key={`cooling-${simResult.model_evaluated}`}
                       rows={simResult.preview_series}
                       seriesKeys={["actual", "predicted"]}
                       unitLabel={simResult.target_unit ?? null}
@@ -1131,11 +1117,11 @@ npm run dev`}
             <div>
               <h2 className="text-lg font-semibold text-slate-900 flex items-center gap-2">
                 <Sparkles className="w-4 h-4 text-slate-500" />
-                <span>Optional Research Briefing (Server-Side Gemini)</span>
+                  <span>Research Briefing</span>
               </h2>
               <p className="text-xs text-slate-600 mt-1">
-                Uses <code className="font-mono">GEMINI_API_KEY</code> exclusively on the server.
-                Summarizes only verified workspace JSON artifacts without fabricating missing data.
+                  Enter a question or instruction to get a briefing based on the available verified workspace data.
+                  Each submission uses your current input.
               </p>
             </div>
 
@@ -1143,43 +1129,38 @@ npm run dev`}
               <div className="font-semibold text-slate-900">Grounding status</div>
               {evalReport ? (
                 <p>
-                  Gemini will receive the recorded {evalReport.models.length}-model evaluation summary
+                  The briefing can use the recorded {evalReport.models.length}-model evaluation summary
                   ({evalReport.evaluated_sequences.toLocaleString()} held-out windows, target{" "}
                   <span className="font-mono">{evalReport.target_column}</span>) along with available dataset
                   inspection and split metadata. It is an explanation of the report, not a separate model test.
                 </p>
               ) : (
-                <p>No evaluation report is available yet, so Gemini cannot assess model performance. Run the test evaluation first.</p>
+                <p>No evaluation report is available yet. The briefing can still use available dataset inspection and split metadata.</p>
               )}
             </div>
 
-            {!overview?.genai.configured ? (
-              <div className="border border-slate-200 bg-slate-50 rounded-md p-5 space-y-2 text-xs text-slate-700">
-                <div className="font-semibold text-slate-900">GenAI Feature Unavailable</div>
-                <p>{overview?.genai.message}</p>
-              </div>
-            ) : (
-              <form onSubmit={handleAskBriefing} className="space-y-4">
-                <textarea
-                  rows={3}
-                  value={genaiPrompt}
-                  onChange={(e) => setGenaiPrompt(e.target.value)}
-                  className="w-full rounded-md border border-slate-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-sky-500"
-                />
-                <button
-                  type="submit"
-                  disabled={busyAction !== null}
-                  className="px-4 py-2 rounded-md bg-slate-900 text-white text-xs font-medium hover:bg-slate-800 disabled:opacity-60 cursor-pointer"
-                >
-                  {busyAction === "briefing" ? "Generating Briefing..." : "Generate Grounded Summary"}
-                </button>
-                {genaiResponse && (
-                  <div className="border border-slate-200 bg-slate-50 rounded-md p-4 text-sm text-slate-800 whitespace-pre-wrap leading-relaxed">
-                    {genaiResponse}
-                  </div>
-                )}
-              </form>
-            )}
+            <form onSubmit={handleAskBriefing} className="space-y-4">
+              <textarea
+                rows={3}
+                value={genaiPrompt}
+                onChange={(e) => setGenaiPrompt(e.target.value)}
+                placeholder="Ask a question or describe the briefing you want..."
+                required
+                className="w-full rounded-md border border-slate-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-sky-500"
+              />
+              <button
+                type="submit"
+                disabled={busyAction !== null}
+                className="px-4 py-2 rounded-md bg-slate-900 text-white text-xs font-medium hover:bg-slate-800 disabled:opacity-60 cursor-pointer"
+              >
+                {busyAction === "briefing" ? "Generating Briefing..." : "Generate Briefing"}
+              </button>
+              {genaiResponse && (
+                <div className="border border-slate-200 bg-slate-50 rounded-md p-4 text-sm text-slate-800 whitespace-pre-wrap leading-relaxed">
+                  {genaiResponse}
+                </div>
+              )}
+            </form>
           </section>
         )}
       </main>
